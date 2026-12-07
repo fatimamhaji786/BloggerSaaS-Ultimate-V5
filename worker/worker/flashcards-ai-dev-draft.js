@@ -455,17 +455,6 @@ export async function handleFlashcardsAIDevDraft(request, env) {
   ).trim();
   let activeModel = model;
 
-  if (
-    !/^[a-zA-Z0-9._-]{1,100}$/.test(fallbackModel) ||
-    fallbackModel === model
-  ) {
-    return error(
-      "AI_FALLBACK_MODEL_CONFIGURATION_INVALID",
-      "AI generation is temporarily unavailable.",
-      503
-    );
-  }
-
   const sendGeminiRequest = async modelName => fetch(
     FLASHCARDS_DRAFT_LIMITS.GEMINI_BASE +
       "/models/" +
@@ -514,7 +503,11 @@ export async function handleFlashcardsAIDevDraft(request, env) {
 
   // A single development-only fallback attempt for transient model capacity.
   // Do not retry rate limits, authentication failures, or malformed requests.
-  if (providerResponse.status === 503) {
+  if (
+    providerResponse.status === 503 &&
+    /^[a-zA-Z0-9._-]{1,100}$/.test(fallbackModel) &&
+    fallbackModel !== model
+  ) {
     try {
       const primaryStatus = providerResponse.status;
       providerResponse = await sendGeminiRequest(fallbackModel);
