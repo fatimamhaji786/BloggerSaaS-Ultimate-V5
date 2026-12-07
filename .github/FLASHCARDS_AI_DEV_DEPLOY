@@ -3,3 +3,4 @@ Branch: feature/flashcards-ai-dev
 Approved deployment of safe Gemini timeout diagnostics commit 438e95810a59088e0ea51bcb9afe53a5cd807539.
 Production deployment is not authorized by this file.
 Approved deployment of provider-error diagnostics commit 8a78606b7035940871619b80625e4cb45885a55c.
+Approved development-only deployment of Gemini 503 fallback commit be3a3c094e59e1e397f0656b28cc6a8436ab0f60.
