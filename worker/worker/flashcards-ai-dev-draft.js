@@ -510,6 +510,11 @@ export async function handleFlashcardsAIDevDraft(request, env) {
   ) {
     try {
       const primaryStatus = providerResponse.status;
+      try {
+        await providerResponse.body?.cancel();
+      } catch {
+        // Releasing the unused primary error body is best-effort.
+      }
       providerResponse = await sendGeminiRequest(fallbackModel);
       activeModel = fallbackModel;
       console.warn("[flashcards-ai-dev] gemini_fallback_attempt", {
