@@ -450,36 +450,53 @@ export async function handleFlashcardsAIDevDraft(request, env) {
 
   let providerResponse;
   const geminiRequestStartedAt = Date.now();
+  const fallbackModel = String(
+    env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"
+  ).trim();
+  let activeModel = model;
+
+  if (
+    !/^[a-zA-Z0-9._-]{1,100}$/.test(fallbackModel) ||
+    fallbackModel === model
+  ) {
+    return error(
+      "AI_FALLBACK_MODEL_CONFIGURATION_INVALID",
+      "AI generation is temporarily unavailable.",
+      503
+    );
+  }
+
+  const sendGeminiRequest = async modelName => fetch(
+    FLASHCARDS_DRAFT_LIMITS.GEMINI_BASE +
+      "/models/" +
+      encodeURIComponent(modelName) +
+      ":generateContent",
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(
+        FLASHCARDS_DRAFT_LIMITS.REQUEST_TIMEOUT_MS
+      ),
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": String(env.GEMINI_API_KEY)
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: prompt }]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          maxOutputTokens: Math.min(2048, cardCount * 180)
+        }
+      })
+    }
+  );
 
   try {
-    providerResponse = await fetch(
-      FLASHCARDS_DRAFT_LIMITS.GEMINI_BASE +
-        "/models/" +
-        encodeURIComponent(model) +
-        ":generateContent",
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(
-          FLASHCARDS_DRAFT_LIMITS.REQUEST_TIMEOUT_MS
-        ),
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": String(env.GEMINI_API_KEY)
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: prompt }]
-            }
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            maxOutputTokens: Math.min(2048, cardCount * 180)
-          }
-        })
-      }
-    );
+    providerResponse = await sendGeminiRequest(model);
   } catch (err) {
     // Safe diagnostics: never log the API key, request headers, prompt, or source text.
     console.error("[flashcards-ai-dev] gemini_fetch_exception", {
@@ -493,6 +510,35 @@ export async function handleFlashcardsAIDevDraft(request, env) {
       "AI generation is temporarily unavailable.",
       502
     );
+  }
+
+  // A single development-only fallback attempt for transient model capacity.
+  // Do not retry rate limits, authentication failures, or malformed requests.
+  if (providerResponse.status === 503) {
+    try {
+      const primaryStatus = providerResponse.status;
+      providerResponse = await sendGeminiRequest(fallbackModel);
+      activeModel = fallbackModel;
+      console.warn("[flashcards-ai-dev] gemini_fallback_attempt", {
+        primaryModel: model,
+        fallbackModel,
+        primaryStatus,
+        fallbackHttpStatus: providerResponse.status,
+        elapsedMs: Date.now() - geminiRequestStartedAt
+      });
+    } catch (err) {
+      console.error("[flashcards-ai-dev] gemini_fallback_exception", {
+        errorName: err?.name || "Error",
+        primaryModel: model,
+        fallbackModel,
+        elapsedMs: Date.now() - geminiRequestStartedAt
+      });
+      return error(
+        "AI_PROVIDER_UNAVAILABLE",
+        "AI generation is temporarily unavailable.",
+        502
+      );
+    }
   }
 
   if (!providerResponse.ok) {
@@ -540,7 +586,9 @@ export async function handleFlashcardsAIDevDraft(request, env) {
 
     console.error("[flashcards-ai-dev] gemini_http_error", {
       httpStatus: providerResponse.status,
-      model,
+      model: activeModel,
+      primaryModel: model,
+      fallbackModel: activeModel === fallbackModel ? fallbackModel : null,
       elapsedMs: Date.now() - geminiRequestStartedAt,
       providerCode,
       providerStatus,
