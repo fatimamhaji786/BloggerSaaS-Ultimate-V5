@@ -4,3 +4,4 @@ Approved deployment of safe Gemini timeout diagnostics commit 438e95810a59088e0e
 Production deployment is not authorized by this file.
 Approved deployment of provider-error diagnostics commit 8a78606b7035940871619b80625e4cb45885a55c.
 Approved development-only deployment of Gemini 503 fallback commit be3a3c094e59e1e397f0656b28cc6a8436ab0f60.
+Approved development-only fallback outcome logging commit dd0cadf7803a6e48d0c70bd485e26c58caac59c4.
