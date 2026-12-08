@@ -524,6 +524,24 @@ export async function handleFlashcardsAIDevDraft(request, env) {
         fallbackHttpStatus: providerResponse.status,
         elapsedMs: Date.now() - geminiRequestStartedAt
       });
+
+      if (providerResponse.ok) {
+        console.info("[flashcards-ai-dev] gemini_fallback_succeeded", {
+          primaryModel: model,
+          fallbackModel,
+          primaryStatus,
+          fallbackHttpStatus: providerResponse.status,
+          elapsedMs: Date.now() - geminiRequestStartedAt
+        });
+      } else {
+        console.error("[flashcards-ai-dev] gemini_fallback_failed", {
+          primaryModel: model,
+          fallbackModel,
+          primaryStatus,
+          fallbackHttpStatus: providerResponse.status,
+          elapsedMs: Date.now() - geminiRequestStartedAt
+        });
+      }
     } catch (err) {
       console.error("[flashcards-ai-dev] gemini_fallback_exception", {
         errorName: err?.name || "Error",
