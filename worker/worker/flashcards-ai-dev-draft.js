@@ -722,6 +722,16 @@ export async function handleFlashcardsAIDevDraft(request, env) {
     cards.push({ question, answer });
   }
 
+  // Record validation success only after every fallback card passes all checks.
+  if (activeModel === fallbackModel) {
+    console.info("[flashcards-ai-dev] gemini_fallback_cards_validated", {
+      primaryModel: model,
+      fallbackModel,
+      validatedCardCount: cards.length,
+      elapsedMs: Date.now() - geminiRequestStartedAt
+    });
+  }
+
   return flashcardsDraftJson(
     { success: true, cards },
     200,
