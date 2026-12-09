@@ -1,0 +1,35 @@
+name: Test Flashcards AI Development Timeout Fallback
+
+on:
+  push:
+    branches:
+      - feature/flashcards-ai-dev
+    paths:
+      - worker/tests/flashcards-ai-timeout.test.js
+      - worker/worker/flashcards-ai-dev-draft.js
+      - .github/workflows/test-flashcards-ai-timeout.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flashcards-ai-timeout-tests
+  cancel-in-progress: true
+
+jobs:
+  isolated-timeout-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out development branch only
+        uses: actions/checkout@v4
+        with:
+          ref: feature/flashcards-ai-dev
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run mocked timeout fallback tests
+        run: node --experimental-default-type=module --test worker/tests/flashcards-ai-timeout.test.js
