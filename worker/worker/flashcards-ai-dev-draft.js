@@ -29,7 +29,9 @@ const FLASHCARDS_DRAFT_LIMITS = Object.freeze({
   MIN_CARDS: 1,
   MAX_FIELD_CHARS: 1200,
   MAX_TOKEN_CHARS: 4096,
-  REQUEST_TIMEOUT_MS: 30000,
+  TURNSTILE_TIMEOUT_MS: 30000,
+  PRIMARY_GEMINI_TIMEOUT_MS: 30000,
+  FALLBACK_GEMINI_TIMEOUT_MS: 15000,
   TURNSTILE_URL:
     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
   GEMINI_BASE:
@@ -381,7 +383,7 @@ export async function handleFlashcardsAIDevDraft(request, env) {
       {
         method: "POST",
         signal: AbortSignal.timeout(
-          FLASHCARDS_DRAFT_LIMITS.REQUEST_TIMEOUT_MS
+          FLASHCARDS_DRAFT_LIMITS.TURNSTILE_TIMEOUT_MS
         ),
         headers: {
           "Content-Type":
@@ -455,7 +457,7 @@ export async function handleFlashcardsAIDevDraft(request, env) {
   ).trim();
   let activeModel = model;
 
-  const sendGeminiRequest = async modelName => fetch(
+  const sendGeminiRequest = async (modelName, timeoutMs) => fetch(
     FLASHCARDS_DRAFT_LIMITS.GEMINI_BASE +
       "/models/" +
       encodeURIComponent(modelName) +
@@ -463,7 +465,7 @@ export async function handleFlashcardsAIDevDraft(request, env) {
     {
       method: "POST",
       signal: AbortSignal.timeout(
-        FLASHCARDS_DRAFT_LIMITS.REQUEST_TIMEOUT_MS
+        timeoutMs
       ),
       headers: {
         "Content-Type": "application/json",
@@ -485,7 +487,10 @@ export async function handleFlashcardsAIDevDraft(request, env) {
   );
 
   try {
-    providerResponse = await sendGeminiRequest(model);
+    providerResponse = await sendGeminiRequest(
+      model,
+      FLASHCARDS_DRAFT_LIMITS.PRIMARY_GEMINI_TIMEOUT_MS
+    );
   } catch (err) {
     const errorName = err?.name || "Error";
     const elapsedMs = Date.now() - geminiRequestStartedAt;
@@ -495,7 +500,7 @@ export async function handleFlashcardsAIDevDraft(request, env) {
     console.error("[flashcards-ai-dev] gemini_fetch_exception", {
       errorName,
       elapsedMs,
-      timeoutMs: FLASHCARDS_DRAFT_LIMITS.REQUEST_TIMEOUT_MS,
+      timeoutMs: FLASHCARDS_DRAFT_LIMITS.PRIMARY_GEMINI_TIMEOUT_MS,
       model
     });
 
@@ -514,7 +519,10 @@ export async function handleFlashcardsAIDevDraft(request, env) {
       });
 
       try {
-        providerResponse = await sendGeminiRequest(fallbackModel);
+        providerResponse = await sendGeminiRequest(
+          fallbackModel,
+          FLASHCARDS_DRAFT_LIMITS.FALLBACK_GEMINI_TIMEOUT_MS
+        );
         activeModel = fallbackModel;
 
         console.info("[flashcards-ai-dev] gemini_timeout_fallback_succeeded", {
@@ -560,7 +568,10 @@ export async function handleFlashcardsAIDevDraft(request, env) {
       } catch {
         // Releasing the unused primary error body is best-effort.
       }
-      providerResponse = await sendGeminiRequest(fallbackModel);
+      providerResponse = await sendGeminiRequest(
+        fallbackModel,
+        FLASHCARDS_DRAFT_LIMITS.FALLBACK_GEMINI_TIMEOUT_MS
+      );
       activeModel = fallbackModel;
       console.warn("[flashcards-ai-dev] gemini_fallback_attempt", {
         primaryModel: model,
