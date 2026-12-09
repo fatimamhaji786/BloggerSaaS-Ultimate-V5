@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleFlashcardsAIDevDraft } from "../worker/flashcards-ai-dev-draft.js";
+
+const ORIGIN = "https://freeunlimitedmultitools.blogspot.com";
+
+function makeEnv() {
+  return {
+    FLASHCARDS_ALLOWED_ORIGIN: ORIGIN,
+    FLASHCARDS_LIMITER: { limit: async () => ({ success: true }) },
+    TURNSTILE_SECRET_KEY: "test-turnstile-secret-not-real",
+    GEMINI_API_KEY: "test-gemini-key-not-real",
+    GEMINI_MODEL: "gemini-primary-test",
+    GEMINI_FALLBACK_MODEL: "gemini-fallback-test"
+  };
+}
+
+function makeRequest() {
+  return new Request("https://dev-worker.example/api/flashcards-ai", {
+    method: "POST",
+    headers: {
+      Origin: ORIGIN,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      sourceText: "Plants use sunlight to make food.",
+      cardCount: 2,
+      turnstileToken: "mock-turnstile-token"
+    })
+  });
+}
+
+function successfulGeminiResponse() {
+  const generated = {
+    cards: [
+      { question: "What do plants use to make food?", answer: "Sunlight." },
+      { question: "What do plants make?", answer: "Food." }
+    ]
+  };
+  return new Response(JSON.stringify({
+    candidates: [{
+      content: { parts: [{ text: JSON.stringify(generated) }] }
+    }]
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+async function withMockFetch(mockFetch, run) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("primary TimeoutError invokes fallback and validates returned cards", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    if (target.includes("/models/gemini-primary-test:")) {
+      const timeout = new Error("simulated timeout");
+      timeout.name = "TimeoutError";
+      throw timeout;
+    }
+    if (target.includes("/models/gemini-fallback-test:")) {
+      return successfulGeminiResponse();
+    }
+    throw new Error("Unexpected network request in isolated test");
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.cards.length, 2);
+    assert.equal(data.cards[0].question, "What do plants use to make food?");
+  });
+
+  assert.equal(calls.length, 3, "Turnstile, primary model, and fallback model only");
+  assert.match(calls[1], /gemini-primary-test/);
+  assert.match(calls[2], /gemini-fallback-test/);
+});
+
+test("fallback failure returns safe 502 and does not make another request", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    const failure = new Error("simulated provider failure");
+    failure.name = target.includes("gemini-primary-test") ? "TimeoutError" : "NetworkError";
+    throw failure;
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(data.success, false);
+    assert.equal(data.error, "AI_PROVIDER_UNAVAILABLE");
+    assert.equal(data.message, "AI generation is temporarily unavailable.");
+  });
+
+  assert.equal(calls.length, 3, "No retry beyond the single fallback attempt");
+});
+
+test("a non-timeout primary exception does not invoke fallback", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    const failure = new Error("simulated connection failure");
+    failure.name = "TypeError";
+    throw failure;
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(data.error, "AI_PROVIDER_UNAVAILABLE");
+  });
+
+  assert.equal(calls.length, 2, "Non-timeout errors must not trigger fallback");
+});
