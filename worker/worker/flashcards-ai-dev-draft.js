@@ -487,18 +487,63 @@ export async function handleFlashcardsAIDevDraft(request, env) {
   try {
     providerResponse = await sendGeminiRequest(model);
   } catch (err) {
-    // Safe diagnostics: never log the API key, request headers, prompt, or source text.
+    const errorName = err?.name || "Error";
+    const elapsedMs = Date.now() - geminiRequestStartedAt;
+
+    // Safe diagnostics: never log the API key, request headers,
+    // prompt, source text, or Turnstile token.
     console.error("[flashcards-ai-dev] gemini_fetch_exception", {
-      errorName: err?.name || "Error",
-      elapsedMs: Date.now() - geminiRequestStartedAt,
+      errorName,
+      elapsedMs,
       timeoutMs: FLASHCARDS_DRAFT_LIMITS.REQUEST_TIMEOUT_MS,
       model
     });
-    return error(
-      "AI_PROVIDER_UNAVAILABLE",
-      "AI generation is temporarily unavailable.",
-      502
-    );
+
+    // Only a primary timeout triggers this additional fallback.
+    // Other fetch exceptions retain the existing safe-error behaviour.
+    if (
+      errorName === "TimeoutError" &&
+      /^[a-zA-Z0-9._-]{1,100}$/.test(fallbackModel) &&
+      fallbackModel !== model
+    ) {
+      console.warn("[flashcards-ai-dev] gemini_timeout_fallback_attempt", {
+        primaryModel: model,
+        fallbackModel,
+        primaryError: errorName,
+        primaryElapsedMs: elapsedMs
+      });
+
+      try {
+        providerResponse = await sendGeminiRequest(fallbackModel);
+        activeModel = fallbackModel;
+
+        console.info("[flashcards-ai-dev] gemini_timeout_fallback_succeeded", {
+          primaryModel: model,
+          fallbackModel,
+          fallbackHttpStatus: providerResponse.status,
+          elapsedMs: Date.now() - geminiRequestStartedAt
+        });
+      } catch (fallbackErr) {
+        console.error("[flashcards-ai-dev] gemini_timeout_fallback_exception", {
+          errorName: fallbackErr?.name || "Error",
+          primaryModel: model,
+          fallbackModel,
+          elapsedMs: Date.now() - geminiRequestStartedAt
+        });
+
+        return error(
+          "AI_PROVIDER_UNAVAILABLE",
+          "AI generation is temporarily unavailable.",
+          502
+        );
+      }
+    } else {
+      return error(
+        "AI_PROVIDER_UNAVAILABLE",
+        "AI generation is temporarily unavailable.",
+        502
+      );
+    }
   }
 
   // A single development-only fallback attempt for transient model capacity.
