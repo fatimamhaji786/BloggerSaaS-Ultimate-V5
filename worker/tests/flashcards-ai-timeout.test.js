@@ -62,6 +62,7 @@ async function withMockFetch(mockFetch, run, timeoutCalls = []) {
 
 test("primary TimeoutError invokes fallback and validates returned cards", async () => {
   const calls = [];
+  const timeouts = [];
   await withMockFetch(async (url) => {
     const target = String(url);
     calls.push(target);
@@ -84,8 +85,9 @@ test("primary TimeoutError invokes fallback and validates returned cards", async
     assert.equal(data.success, true);
     assert.equal(data.cards.length, 2);
     assert.equal(data.cards[0].question, "What do plants use to make food?");
-  });
+  }, timeouts);
 
+  assert.deepEqual(timeouts, [30000, 30000, 15000]);
   assert.equal(calls.length, 3, "Turnstile, primary model, and fallback model only");
   assert.match(calls[1], /gemini-primary-test/);
   assert.match(calls[2], /gemini-fallback-test/);
@@ -93,6 +95,7 @@ test("primary TimeoutError invokes fallback and validates returned cards", async
 
 test("fallback failure returns safe 502 and does not make another request", async () => {
   const calls = [];
+  const timeouts = [];
   await withMockFetch(async (url) => {
     const target = String(url);
     calls.push(target);
@@ -109,13 +112,15 @@ test("fallback failure returns safe 502 and does not make another request", asyn
     assert.equal(data.success, false);
     assert.equal(data.error, "AI_PROVIDER_UNAVAILABLE");
     assert.equal(data.message, "AI generation is temporarily unavailable.");
-  });
+  }, timeouts);
 
+  assert.deepEqual(timeouts, [30000, 30000, 15000]);
   assert.equal(calls.length, 3, "No retry beyond the single fallback attempt");
 });
 
 test("a non-timeout primary exception does not invoke fallback", async () => {
   const calls = [];
+  const timeouts = [];
   await withMockFetch(async (url) => {
     const target = String(url);
     calls.push(target);
@@ -130,7 +135,8 @@ test("a non-timeout primary exception does not invoke fallback", async () => {
     const data = await response.json();
     assert.equal(response.status, 502);
     assert.equal(data.error, "AI_PROVIDER_UNAVAILABLE");
-  });
+  }, timeouts);
 
+  assert.deepEqual(timeouts, [30000, 30000]);
   assert.equal(calls.length, 2, "Non-timeout errors must not trigger fallback");
 });
