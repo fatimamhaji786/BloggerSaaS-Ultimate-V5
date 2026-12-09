@@ -140,3 +140,32 @@ test("a non-timeout primary exception does not invoke fallback", async () => {
   assert.deepEqual(timeouts, [30000, 30000]);
   assert.equal(calls.length, 2, "Non-timeout errors must not trigger fallback");
 });
+
+
+test("HTTP 503 primary response uses the 15-second fallback timeout", async () => {
+  const calls = [];
+  const timeouts = [];
+  await withMockFetch(async url => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    if (target.includes("gemini-primary-test")) {
+      return new Response(JSON.stringify({ error: { message: "temporary capacity" } }), { status: 503 });
+    }
+    if (target.includes("gemini-fallback-test")) {
+      return successfulGeminiResponse();
+    }
+    throw new Error("Unexpected network request in isolated test");
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.cards.length, 2);
+  }, timeouts);
+
+  assert.deepEqual(timeouts, [30000, 30000, 15000]);
+  assert.equal(calls.length, 3, "Only one fallback request is permitted");
+});
