@@ -44,13 +44,19 @@ function successfulGeminiResponse() {
   }), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
-async function withMockFetch(mockFetch, run) {
+async function withMockFetch(mockFetch, run, timeoutCalls = []) {
   const originalFetch = globalThis.fetch;
+  const originalTimeout = AbortSignal.timeout;
   globalThis.fetch = mockFetch;
+  AbortSignal.timeout = milliseconds => {
+    timeoutCalls.push(milliseconds);
+    return new AbortController().signal;
+  };
   try {
     await run();
   } finally {
     globalThis.fetch = originalFetch;
+    AbortSignal.timeout = originalTimeout;
   }
 }
 
