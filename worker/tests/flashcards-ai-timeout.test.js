@@ -206,7 +206,7 @@ test("fenced JSON text is normalized and validated", async () => {
     };
     return Response.json({
       candidates: [{
-        content: { parts: [{ text: "```json\\n" + JSON.stringify(generated) + "\\n```" }] },
+        content: { parts: [{ text: "```json\n" + JSON.stringify(generated) + "\n```" }] },
         finishReason: "STOP"
       }]
     });
