@@ -718,22 +718,70 @@ export async function handleFlashcardsAIDevDraft(request, env) {
     );
   }
 
-  const candidateText = providerData?.candidates?.[0]?.content
-    ?.parts
-    ?.map(part =>
-      typeof part?.text === "string" ? part.text : ""
-    )
+  const candidate = providerData?.candidates?.[0];
+  const parts = Array.isArray(candidate?.content?.parts)
+    ? candidate.content.parts
+    : [];
+  const candidateText = parts
+    .map(part => typeof part?.text === "string" ? part.text : "")
     .join("")
+    .trim();
+
+  // Log only response-shape metadata. Never log source notes, prompt,
+  // provider text, generated cards, credentials, or challenge tokens.
+  console.info("[flashcards-ai-dev] gemini_response_shape", {
+    model: activeModel,
+    httpStatus: providerResponse.status,
+    candidateCount: Array.isArray(providerData?.candidates)
+      ? providerData.candidates.length
+      : 0,
+    partCount: parts.length,
+    textLength: candidateText.length,
+    finishReason: typeof candidate?.finishReason === "string"
+      ? candidate.finishReason.slice(0, 40)
+      : null,
+    promptFeedbackBlocked: Boolean(providerData?.promptFeedback?.blockReason)
+  });
+
+  if (!candidate || !candidateText) {
+    console.error("[flashcards-ai-dev] gemini_response_missing_text", {
+      model: activeModel,
+      candidatePresent: Boolean(candidate),
+      partCount: parts.length,
+      finishReason: candidate?.finishReason || null,
+      blockReason: providerData?.promptFeedback?.blockReason || null
+    });
+    return error(
+      "AI_RESPONSE_EMPTY",
+      "The AI service did not return flashcards. Please try again.",
+      502
+    );
+  }
+
+  // Gemini normally returns plain JSON because responseMimeType is set.
+  // Some compatible response paths may still wrap JSON in a Markdown fence.
+  const normalizedCandidateText = candidateText
+    .replace(/^\uFEFF/, "")
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "")
     .trim();
 
   let generated;
 
   try {
-    generated = JSON.parse(candidateText || "");
-  } catch {
+    generated = JSON.parse(normalizedCandidateText);
+  } catch (parseError) {
+    console.error("[flashcards-ai-dev] gemini_generated_json_invalid", {
+      model: activeModel,
+      textLength: candidateText.length,
+      finishReason: candidate?.finishReason || null,
+      errorName: parseError?.name || "SyntaxError",
+      startsWithObject: normalizedCandidateText.startsWith("{"),
+      endsWithObject: normalizedCandidateText.endsWith("}")
+    });
     return error(
-      "AI_INVALID_RESPONSE",
-      "The AI service returned an invalid response.",
+      "AI_GENERATED_JSON_INVALID",
+      "The AI service returned an incomplete response. Please try again.",
       502
     );
   }
