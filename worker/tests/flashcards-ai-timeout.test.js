@@ -60,6 +60,28 @@ async function withMockFetch(mockFetch, run, timeoutCalls = []) {
   }
 }
 
+test("flashcard prompt requires balanced concept coverage and source fidelity", async () => {
+  let capturedPrompt = "";
+  await withMockFetch(async (url, options) => {
+    const target = String(url);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    const requestBody = JSON.parse(options.body);
+    capturedPrompt = requestBody.contents[0].parts[0].text;
+    return successfulGeminiResponse();
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    assert.equal(response.status, 200);
+  });
+
+  assert.match(capturedPrompt, /distinct important concepts/);
+  assert.match(capturedPrompt, /Distribute the cards across different important concepts/);
+  assert.match(capturedPrompt, /Prefer concepts that have not yet been tested/);
+  assert.match(capturedPrompt, /Use only facts explicitly supported by the source notes/);
+  assert.match(capturedPrompt, /Do not omit a major concept merely because it appears later/);
+});
+
 test("primary TimeoutError invokes fallback and validates returned cards", async () => {
   const calls = [];
   const timeouts = [];
