@@ -8,3 +8,4 @@ Approved development-only fallback outcome logging commit dd0cadf7803a6e48d0c70b
 Approved development-only fallback card-validation logging commit e74f866954b1da0f533b41e34891b9b010339be8.
 Approved development-only deployment of Gemini primary-timeout fallback commit c7967214ae0e63b1f4d3a76682d49a641b9b9b3d.
 Approved development-only deployment of separate 30s primary and 15s fallback Gemini timeout commit 86d90939db077b55e3901ecff1c32dd2bc914c1b. User explicitly approved on 2026-12-09; production deployment remains unauthorized.
+Approved development-only deployment of balanced flashcard concept-coverage prompt commit 1daed01824fa60a97ba197d90756efd1b3546983. User explicitly approved on 2026-12-10; production deployment remains unauthorized.
