@@ -191,3 +191,66 @@ test("HTTP 503 primary response uses the 15-second fallback timeout", async () =
   assert.deepEqual(timeouts, [30000, 30000, 15000]);
   assert.equal(calls.length, 3, "Only one fallback request is permitted");
 });
+
+
+test("fenced JSON text is normalized and validated", async () => {
+  await withMockFetch(async url => {
+    if (String(url).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    const generated = {
+      cards: [
+        { question: "What do plants use to make food?", answer: "Sunlight." },
+        { question: "What do plants make?", answer: "Food." }
+      ]
+    };
+    return Response.json({
+      candidates: [{
+        content: { parts: [{ text: "```json\\n" + JSON.stringify(generated) + "\\n```" }] },
+        finishReason: "STOP"
+      }]
+    });
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.cards.length, 2);
+  });
+});
+
+test("missing candidate text returns a specific safe diagnostic error", async () => {
+  await withMockFetch(async url => {
+    if (String(url).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    return Response.json({ candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }] });
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(data.error, "AI_RESPONSE_EMPTY");
+    assert.equal(data.success, false);
+  });
+});
+
+test("truncated generated JSON is reported without exposing provider text", async () => {
+  await withMockFetch(async url => {
+    if (String(url).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    return Response.json({
+      candidates: [{
+        content: { parts: [{ text: '{"cards":[{"question":"unfinished"' }] },
+        finishReason: "MAX_TOKENS"
+      }]
+    });
+  }, async () => {
+    const response = await handleFlashcardsAIDevDraft(makeRequest(), makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(data.error, "AI_GENERATED_JSON_INVALID");
+    assert.equal(data.message, "The AI service returned an incomplete response. Please try again.");
+    assert.equal(JSON.stringify(data).includes("unfinished"), false);
+  });
+});
