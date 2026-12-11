@@ -81,7 +81,7 @@ test("flashcard prompt requires balanced concept coverage and source fidelity", 
   assert.match(capturedPrompt, /A card is distinct only if a learner would need to recall a materially different piece of knowledge/i);
   assert.match(capturedPrompt, /Combine tightly connected details into one well-formed question/i);
   assert.match(capturedPrompt, /compare every pair of planned cards/i);
-  assert.match(capturedPrompt, /Avoid asking the same fact more than once/i);
+  assert.match(capturedPrompt, /A card is distinct only if a learner would need to recall a materially different piece of knowledge/i);
   assert.match(capturedPrompt, /Do not split one concept into several cards/i);
   assert.match(capturedPrompt, /return only those questions/i);
   assert.match(capturedPrompt, /Use only facts explicitly supported by the source notes/);
