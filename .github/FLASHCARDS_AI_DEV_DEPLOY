@@ -10,3 +10,4 @@ Approved development-only deployment of Gemini primary-timeout fallback commit c
 Approved development-only deployment of separate 30s primary and 15s fallback Gemini timeout commit 86d90939db077b55e3901ecff1c32dd2bc914c1b. User explicitly approved on 2026-12-09; production deployment remains unauthorized.
 Approved development-only deployment of balanced flashcard concept-coverage prompt commit 1daed01824fa60a97ba197d90756efd1b3546983. User explicitly approved on 2026-12-10; production deployment remains unauthorized.
 Approved development-only deployment of safe Gemini response diagnostics and invalid-JSON handling commit 627f45ba00412816e47283ece35f9017961da980. User explicitly approved on 2026-12-10; production deployment remains unauthorized.
+Approved development-only deployment of 20-card limit and importance-ranked full-note coverage commit c4f5e465621cd1064191adcc2e79c3d6d6b2bdca. Production deployment remains unauthorized.
