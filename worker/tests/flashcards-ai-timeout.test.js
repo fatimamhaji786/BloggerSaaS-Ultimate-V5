@@ -76,6 +76,10 @@ test("flashcard prompt requires balanced concept coverage and source fidelity", 
   });
 
   assert.match(capturedPrompt, /analyse the ENTIRE source text from beginning to end/);
+  assert.match(capturedPrompt, /identify its sections, main ideas, distinct concepts, processes, stages, definitions, relationships, and important supporting details/);
+  assert.match(capturedPrompt, /section-coverage plan that lists the important distinct objectives under EVERY coverage area/);
+  assert.match(capturedPrompt, /allocate at least one card to every major section/);
+  assert.match(capturedPrompt, /Do not let the opening or final sections dominate the deck/);
   assert.match(capturedPrompt, /Assign at most one card to each objective/i);
   assert.match(capturedPrompt, /objective ledger/i);
   assert.match(capturedPrompt, /A card is distinct only if a learner would need to recall a materially different piece of knowledge/i);
