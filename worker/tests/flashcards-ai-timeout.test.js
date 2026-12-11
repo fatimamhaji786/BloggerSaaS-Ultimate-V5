@@ -75,11 +75,11 @@ test("flashcard prompt requires balanced concept coverage and source fidelity", 
     assert.equal(response.status, 200);
   });
 
-  assert.match(capturedPrompt, /distinct important concepts/);
-  assert.match(capturedPrompt, /Distribute the cards across different important concepts/);
-  assert.match(capturedPrompt, /Prefer concepts that have not yet been tested/);
+  assert.match(capturedPrompt, /scan the ENTIRE source text from beginning to end/);
+  assert.match(capturedPrompt, /Rank concepts by study importance/);
+  assert.match(capturedPrompt, /NOT by the order in which information appears/);
+  assert.match(capturedPrompt, /highest-priority questions from across the entire source/);
   assert.match(capturedPrompt, /Use only facts explicitly supported by the source notes/);
-  assert.match(capturedPrompt, /Do not omit a major concept merely because it appears later/);
 });
 
 test("primary TimeoutError invokes fallback and validates returned cards", async () => {
@@ -253,4 +253,62 @@ test("truncated generated JSON is reported without exposing provider text", asyn
     assert.equal(data.message, "The AI service returned an incomplete response. Please try again.");
     assert.equal(JSON.stringify(data).includes("unfinished"), false);
   });
+});
+
+
+test("development endpoint accepts 20 cards and allocates enough output tokens", async () => {
+  let capturedRequest = null;
+  const generated = {
+    cards: Array.from({ length: 20 }, (_, index) => ({
+      question: `Question ${index + 1}?`,
+      answer: `Answer ${index + 1}.`
+    }))
+  };
+  await withMockFetch(async (url, options) => {
+    if (String(url).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    capturedRequest = JSON.parse(options.body);
+    return Response.json({
+      candidates: [{
+        content: { parts: [{ text: JSON.stringify(generated) }] },
+        finishReason: "STOP"
+      }]
+    });
+  }, async () => {
+    const request = new Request("https://dev-worker.example/api/flashcards-ai", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceText: "Notes covering many important topics.",
+        cardCount: 20,
+        turnstileToken: "mock-turnstile-token"
+      })
+    });
+    const response = await handleFlashcardsAIDevDraft(request, makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.cards.length, 20);
+  });
+  assert.equal(capturedRequest.generationConfig.maxOutputTokens, 4096);
+});
+
+test("development endpoint rejects more than 20 cards", async () => {
+  const response = await handleFlashcardsAIDevDraft(
+    new Request("https://dev-worker.example/api/flashcards-ai", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceText: "Study notes.",
+        cardCount: 21,
+        turnstileToken: "mock-turnstile-token"
+      })
+    }),
+    makeEnv()
+  );
+  const data = await response.json();
+  assert.equal(response.status, 400);
+  assert.equal(data.error, "INVALID_CARD_COUNT");
+  assert.match(data.message, /1 and 20/);
 });
