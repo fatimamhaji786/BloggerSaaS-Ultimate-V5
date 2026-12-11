@@ -75,10 +75,11 @@ test("flashcard prompt requires balanced concept coverage and source fidelity", 
     assert.equal(response.status, 200);
   });
 
-  assert.match(capturedPrompt, /scan the ENTIRE source text from beginning to end/);
-  assert.match(capturedPrompt, /Rank concepts by study importance/);
-  assert.match(capturedPrompt, /NOT by the order in which information appears/);
-  assert.match(capturedPrompt, /highest-priority questions from across the entire source/);
+  assert.match(capturedPrompt, /analyse the ENTIRE source text from beginning to end/);
+  assert.match(capturedPrompt, /one distinct learning objective per card/i);
+  assert.match(capturedPrompt, /Avoid asking the same fact more than once/i);
+  assert.match(capturedPrompt, /Do not split one concept into several cards/i);
+  assert.match(capturedPrompt, /return only those questions/i);
   assert.match(capturedPrompt, /Use only facts explicitly supported by the source notes/);
 });
 
@@ -311,4 +312,77 @@ test("development endpoint rejects more than 20 cards", async () => {
   assert.equal(response.status, 400);
   assert.equal(data.error, "INVALID_CARD_COUNT");
   assert.match(data.message, /1 and 20/);
+});
+
+
+test("development endpoint accepts fewer distinct cards than requested", async () => {
+  const generated = {
+    cards: [
+      { question: "What is the water cycle?", answer: "The continuous movement of water between Earth's surface and atmosphere." },
+      { question: "What two forces drive the water cycle?", answer: "Energy from the Sun and gravity." },
+      { question: "What is evaporation?", answer: "Liquid water is heated, becomes water vapour, and rises." }
+    ]
+  };
+  await withMockFetch(async url => {
+    if (String(url).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    return Response.json({
+      candidates: [{
+        content: { parts: [{ text: JSON.stringify(generated) }] },
+        finishReason: "STOP"
+      }]
+    });
+  }, async () => {
+    const request = new Request("https://dev-worker.example/api/flashcards-ai", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceText: "Short notes with only three distinct concepts.",
+        cardCount: 20,
+        turnstileToken: "mock-turnstile-token"
+      })
+    });
+    const response = await handleFlashcardsAIDevDraft(request, makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.cards.length, 3);
+  });
+});
+
+test("development endpoint rejects more cards than requested", async () => {
+  const generated = {
+    cards: [
+      { question: "Question 1?", answer: "Answer 1." },
+      { question: "Question 2?", answer: "Answer 2." },
+      { question: "Question 3?", answer: "Answer 3." }
+    ]
+  };
+  await withMockFetch(async url => {
+    if (String(url).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    return Response.json({
+      candidates: [{
+        content: { parts: [{ text: JSON.stringify(generated) }] },
+        finishReason: "STOP"
+      }]
+    });
+  }, async () => {
+    const request = new Request("https://dev-worker.example/api/flashcards-ai", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceText: "Short notes.",
+        cardCount: 2,
+        turnstileToken: "mock-turnstile-token"
+      })
+    });
+    const response = await handleFlashcardsAIDevDraft(request, makeEnv());
+    const data = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(data.success, false);
+    assert.equal(data.error, "AI_INVALID_RESPONSE");
+  });
 });
