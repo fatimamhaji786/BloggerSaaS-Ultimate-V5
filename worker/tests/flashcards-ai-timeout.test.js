@@ -76,7 +76,7 @@ test("flashcard prompt requires balanced concept coverage and source fidelity", 
   });
 
   assert.match(capturedPrompt, /analyse the ENTIRE source text from beginning to end/);
-  assert.match(capturedPrompt, /one distinct learning objective per card/i);
+  assert.match(capturedPrompt, /Assign at most one card to each objective/i);
   assert.match(capturedPrompt, /objective ledger/i);
   assert.match(capturedPrompt, /A card is distinct only if a learner would need to recall a materially different piece of knowledge/i);
   assert.match(capturedPrompt, /Combine tightly connected details into one well-formed question/i);
