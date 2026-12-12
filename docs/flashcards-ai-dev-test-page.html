@@ -1,0 +1,165 @@
+<!--
+  FLASHCARDS AI — PRIVATE DEVELOPMENT TEST PAGE
+  Paste only into an UNPUBLISHED Blogger draft page for testing.
+  Uses the isolated development Worker. Does not modify the published tool.
+-->
+<div id="flashcards-ai-dev-test" class="fc-dev-wrap">
+  <style>
+    #flashcards-ai-dev-test{max-width:780px;margin:24px auto;padding:22px;border:1px solid #d9dee7;border-radius:14px;background:#fff;color:#202938;font:16px/1.55 Arial,sans-serif;box-sizing:border-box}
+    #flashcards-ai-dev-test *{box-sizing:border-box}
+    #flashcards-ai-dev-test h2{margin:0 0 8px;font-size:24px}
+    #flashcards-ai-dev-test p{margin:8px 0 16px}
+    #flashcards-ai-dev-test label{display:block;margin:14px 0 6px;font-weight:700}
+    #flashcards-ai-dev-test textarea{display:block;width:100%;min-height:190px;padding:12px;border:1px solid #b9c2d0;border-radius:8px;font:15px/1.5 Arial,sans-serif;resize:vertical}
+    #flashcards-ai-dev-test select{padding:9px 12px;border:1px solid #b9c2d0;border-radius:8px;background:#fff;font-size:15px}
+    #flashcards-ai-dev-test button{margin-top:16px;padding:11px 20px;border:0;border-radius:8px;background:#2457a7;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+    #flashcards-ai-dev-test button:disabled{opacity:.5;cursor:not-allowed}
+    #flashcards-ai-dev-test .fc-note{font-size:13px;color:#5b6574}
+    #flashcards-ai-dev-test .fc-status{margin-top:14px;padding:10px 12px;border-radius:8px;background:#f1f5f9;min-height:42px;white-space:pre-wrap}
+    #flashcards-ai-dev-test .fc-card{margin:12px 0;padding:14px;border:1px solid #d9dee7;border-radius:10px;background:#fbfcfe}
+    #flashcards-ai-dev-test .fc-q{font-weight:700;margin-bottom:7px}
+    #flashcards-ai-dev-test .fc-a{color:#303b4b}
+    #flashcards-ai-dev-test .fc-count{font-size:13px;color:#667085}
+  </style>
+
+  <h2>Flashcards AI — Development Test</h2>
+  <p>This is a private test of the new AI flashcard service. The published Flashcards Generator is not changed.</p>
+
+  <label for="fc-dev-source">Paste study notes</label>
+  <textarea id="fc-dev-source" maxlength="8000" placeholder="Paste a short, non-sensitive passage here (maximum 8,000 characters)."></textarea>
+  <div class="fc-count" id="fc-dev-count">0 / 8,000 characters</div>
+
+  <label for="fc-dev-number">Number of flashcards requested</label>
+  <select id="fc-dev-number">
+    <option value="4" selected>4 cards</option>
+    <option value="6">6 cards</option>
+    <option value="8">8 cards</option>
+    <option value="10">10 cards</option>
+    <option value="12">12 cards</option>
+    <option value="15">15 cards</option>
+    <option value="20">20 cards</option>
+  </select>
+
+  <label>Security check</label>
+  <div id="fc-dev-turnstile"></div>
+  <p class="fc-note">Your notes are sent to the AI service for this test. Please do not enter passwords, financial details, or sensitive personal information.</p>
+
+  <button id="fc-dev-generate" type="button" disabled>Generate test flashcards</button>
+  <div id="fc-dev-status" class="fc-status" role="status" aria-live="polite">Complete the security check and enter your notes.</div>
+  <div id="fc-dev-results" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var root = document.getElementById("flashcards-ai-dev-test");
+  if (!root || root.getAttribute("data-initialized") === "yes") return;
+  root.setAttribute("data-initialized", "yes");
+
+  var endpoint = "https://bloggersaas-ai-proxy-v514-dev.fatimamhajia.workers.dev/api/flashcards-ai";
+  var siteKey = "0x4AAAAAAFkR6v6Qs_lKF_cY";
+  var source = root.querySelector("#fc-dev-source");
+  var count = root.querySelector("#fc-dev-number");
+  var countLabel = root.querySelector("#fc-dev-count");
+  var button = root.querySelector("#fc-dev-generate");
+  var status = root.querySelector("#fc-dev-status");
+  var results = root.querySelector("#fc-dev-results");
+  var token = "";
+  var widgetId = null;
+  var busy = false;
+
+  function setStatus(message) {
+    status.textContent = message;
+  }
+
+  function updateButton() {
+    button.disabled = busy || !token || !source.value.trim() || source.value.length > 8000;
+  }
+
+  source.addEventListener("input", function () {
+    countLabel.textContent = source.value.length.toLocaleString() + " / 8,000 characters";
+    updateButton();
+  });
+
+  window.flashcardsDevTurnstileReady = function () {
+    if (!window.turnstile || widgetId !== null) return;
+    widgetId = window.turnstile.render("#fc-dev-turnstile", {
+      sitekey: siteKey,
+      callback: function (newToken) {
+        token = newToken || "";
+        setStatus("Security check completed. You can generate your test cards.");
+        updateButton();
+      },
+      "expired-callback": function () {
+        token = "";
+        setStatus("The security check expired. Please complete it again.");
+        updateButton();
+      },
+      "error-callback": function () {
+        token = "";
+        setStatus("The security check could not load. Please refresh the page and try again.");
+        updateButton();
+      }
+    });
+  };
+
+  button.addEventListener("click", async function () {
+    if (busy || !token || !source.value.trim()) return;
+
+    busy = true;
+    var submittedToken = token;
+    token = "";
+    updateButton();
+    results.replaceChildren();
+    setStatus("Generating flashcards. Please wait…");
+
+    try {
+      var response = await fetch(endpoint, {
+        method: "POST",
+        mode: "cors",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: source.value.trim(),
+          cardCount: Number(count.value),
+          turnstileToken: submittedToken
+        })
+      });
+
+      var data = await response.json().catch(function () { return {}; });
+      if (!response.ok || data.success !== true || !Array.isArray(data.cards)) {
+        throw new Error(data.message || data.error || ("Request failed (" + response.status + ")."));
+      }
+
+      data.cards.forEach(function (card, index) {
+        var article = document.createElement("article");
+        article.className = "fc-card";
+        var question = document.createElement("div");
+        question.className = "fc-q";
+        question.textContent = (index + 1) + ". " + card.question;
+        var answer = document.createElement("div");
+        answer.className = "fc-a";
+        answer.textContent = card.answer;
+        article.appendChild(question);
+        article.appendChild(answer);
+        results.appendChild(article);
+      });
+
+      setStatus("Success. The development service returned " + data.cards.length + " flashcard(s).");
+    } catch (error) {
+      setStatus("Test did not complete: " + (error && error.message ? error.message : "Unknown error") + " Please try again.");
+    } finally {
+      busy = false;
+      if (window.turnstile && widgetId !== null) {
+        try { window.turnstile.reset(widgetId); } catch (ignore) {}
+      }
+      updateButton();
+    }
+  });
+
+  updateButton();
+  if (window.turnstile) window.flashcardsDevTurnstileReady();
+})();
+</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=flashcardsDevTurnstileReady&amp;render=explicit" async defer></script>
