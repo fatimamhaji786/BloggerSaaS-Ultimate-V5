@@ -22,7 +22,6 @@ Status: deployed to the isolated development Worker and tested with live Turnsti
 ## Canonical configuration
 The deployment workflow uses `worker/wrangler.flashcards-dev.jsonc`. It specifies the isolated Worker, development entry point, allowed origin, Gemini model variable, and a rate limit of 5 requests per 60 seconds.
 
-A second configuration exists at `worker/flashcards-ai-dev/wrangler.jsonc`. It is not used by the deployment workflow and is not the canonical configuration. Do not use it for deployment; its settings differ from the canonical file. Keep it isolated until it can be deliberately reconciled or removed.
 
 ## Development secrets and bindings
 The deployed development Worker requires:
@@ -57,3 +56,10 @@ These results are encouraging but do not prove that every subject, input length,
 - Review costs, abuse protections, and rate limits.
 - Obtain explicit approval for any production Worker or published Blogger page change.
 - Do not merge this development branch into `main` or deploy production as part of this checklist.
+
+## Privacy and safety notice
+- Proposed visitor-facing wording: `docs/FLASHCARDS-AI-PRIVACY-NOTICE.md`.
+- The unpublished Blogger development test-page source includes a concise privacy and safety notice.
+- The request handler uses the connecting IP for rate limiting and sends it to Turnstile for verification.
+- The handler does not intentionally save study notes to an application database. Third-party processing/retention is governed by provider terms; do not promise zero retention.
+- The notice requires review against current Google Gemini API and Cloudflare terms/settings before public launch.
