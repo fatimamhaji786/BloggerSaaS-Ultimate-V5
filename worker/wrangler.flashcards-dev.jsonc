@@ -8,7 +8,8 @@
 
   "vars": {
     "FLASHCARDS_ALLOWED_ORIGIN": "https://freeunlimitedmultitools.blogspot.com",
-    "GEMINI_MODEL": "gemini-3.8-flash"
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    "FLASHCARDS_AI_ENABLED": "true"
   },
 
   "ratelimits": [
