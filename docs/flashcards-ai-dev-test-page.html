@@ -24,6 +24,14 @@
 
   <h2>Flashcards AI — Development Test</h2>
   <p>This is a private test of the new AI flashcard service. The published Flashcards Generator is not changed.</p>
+  <section class="fc-note" aria-label="Privacy and safety notice">
+    <h3>Privacy and safety</h3>
+    <p>Your study notes are sent to this Cloudflare-hosted AI service and then to Google's Gemini API to generate flashcards. Cloudflare Turnstile helps protect the service against automated abuse.</p>
+    <p>The service uses your connecting IP address for its rate limit and provides it to Turnstile for verification. The development limit is five requests per 60 seconds per IP-based key.</p>
+    <p>The reviewed development code does not intentionally save your notes or generated cards in an application database, or log the notes, full prompt, API key, or Turnstile token. Cloudflare and Google may process technical information under their own applicable terms and policies.</p>
+    <p><strong>Do not enter passwords, authentication codes, financial or identity details, medical records, confidential documents, or anyone else's sensitive information.</strong> Use non-sensitive study notes only.</p>
+    <p>AI-generated cards may contain errors or omissions. Check them against your original notes. Availability is subject to security checks, technical limits, and third-party service availability.</p>
+  </section>
 
   <label for="fc-dev-source">Paste study notes</label>
   <textarea id="fc-dev-source" maxlength="8000" placeholder="Paste a short, non-sensitive passage here (maximum 8,000 characters)."></textarea>
