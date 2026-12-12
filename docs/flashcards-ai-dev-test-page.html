@@ -77,9 +77,19 @@
     button.disabled = busy || !token || !source.value.trim() || source.value.length > 8000;
   }
 
-  source.addEventListener("input", function () {
+  function updateSourceCount() {
     countLabel.textContent = source.value.length.toLocaleString() + " / 8,000 characters";
     updateButton();
+  }
+
+  /* Use both direct and delegated events for compatibility with Blogger page rendering. */
+  source.addEventListener("input", updateSourceCount);
+  source.addEventListener("keyup", updateSourceCount);
+  source.addEventListener("change", updateSourceCount);
+  source.addEventListener("compositionend", updateSourceCount);
+  source.addEventListener("paste", function () { window.setTimeout(updateSourceCount, 0); });
+  document.addEventListener("input", function (event) {
+    if (event.target && event.target.id === "fc-dev-source") updateSourceCount();
   });
 
   window.flashcardsDevTurnstileReady = function () {
