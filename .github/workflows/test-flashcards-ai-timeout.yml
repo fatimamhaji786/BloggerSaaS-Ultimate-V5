@@ -33,4 +33,4 @@ jobs:
           node-version: 22
 
       - name: Run mocked timeout fallback tests
-        run: node --experimental-default-type=module --test worker/tests/flashcards-ai-timeout.test.js
+        run: node --experimental-default-type=module --test worker/tests/flashcards-ai-timeout.test.js worker/tests/flashcards-ai-dev-worker.test.js
