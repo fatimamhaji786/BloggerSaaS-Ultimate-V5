@@ -40,7 +40,8 @@ export default {
       return json({
         ok: true,
         service: SERVICE_NAME,
-        status: "development-only"
+        status: "development-only",
+        aiEnabled: String(env?.FLASHCARDS_AI_ENABLED || "").toLowerCase() === "true"
       }, 200, origin);
     }
 
@@ -52,6 +53,15 @@ export default {
     }
 
     if (url.pathname === "/api/flashcards-ai") {
+      // Emergency stop: set FLASHCARDS_AI_ENABLED to "false" in the
+      // development Worker environment to stop all AI provider requests.
+      if (String(env?.FLASHCARDS_AI_ENABLED || "").toLowerCase() !== "true") {
+        return json({
+          success: false,
+          error: "AI_TEMPORARILY_DISABLED",
+          message: "AI generation is temporarily unavailable."
+        }, 503, origin === ALLOWED_ORIGIN ? origin : "");
+      }
       return handleFlashcardsAIDevDraft(request, env);
     }
 
