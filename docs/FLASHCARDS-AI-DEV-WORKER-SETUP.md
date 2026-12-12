@@ -1,51 +1,59 @@
 # Flashcards AI Development Worker — Setup and Safety Checklist
 
-Status: isolated development implementation prepared; not yet validated against Cloudflare or Gemini.
+Status: deployed to the isolated development Worker and tested with live Turnstile/Gemini requests. This is not production integration.
 
-## Files
-- `worker/worker/flashcards-ai-dev-draft.js`: request validation, Turnstile verification, rate-limit enforcement, Gemini request, and response validation.
-- `worker/worker/flashcards-ai-dev-worker.js`: standalone entry point for the development endpoint only.
-- `worker/wrangler.flashcards-dev.jsonc`: dedicated Worker name and configuration. It does not point at `worker.js` and does not configure the production Worker.
+## Canonical development files
+- `worker/worker/flashcards-ai-dev-draft.js`: request validation, Turnstile verification, rate-limit enforcement, Gemini generation/fallback, and response validation.
+- `worker/worker/flashcards-ai-dev-worker.js`: isolated development Worker entry point.
+- `worker/wrangler.flashcards-dev.jsonc`: **canonical deployment configuration used by the development deployment workflow**.
+- `.github/workflows/deploy-flashcards-ai-dev.yml`: deploys only from `feature/flashcards-ai-dev` and uses the canonical configuration.
+- `worker/tests/flashcards-ai-timeout.test.js`: mocked automated tests for validation and provider fallback behavior.
+- `docs/flashcards-ai-dev-test-page.html`: private test page source; it must be used only as an unpublished Blogger draft when not actively testing.
 
 ## Safety boundary
-- Intended Worker name: `bloggersaas-ai-proxy-v514-dev`.
-- Intended endpoint: `/api/flashcards-ai`.
+- Development Worker name: `bloggersaas-ai-proxy-v514-dev`.
+- Development endpoint: `/api/flashcards-ai`.
 - Health endpoint: `/api/health`; version endpoint: `/api/version`.
-- Only the exact origin `https://freeunlimitedmultitools.blogspot.com` is allowed for the AI endpoint.
-- The configuration contains no API key or Turnstile secret. Never commit secret values.
-- Do not deploy this config to the production Worker or change the production Worker entry point.
-- Local flashcard generation on Blogger must remain available when AI is unavailable.
+- Allowed Blogger origin: `https://freeunlimitedmultitools.blogspot.com`.
+- The development Worker uses its own encrypted secrets and rate-limit binding.
+- Never deploy this configuration to the production Worker or change the production Worker entry point as part of development-only testing.
+- The public Flashcards Generator remains separate. Do not expose Gemini or Turnstile secret values in Blogger HTML, GitHub, chat, or logs.
 
-## Required encrypted Worker secrets
-Before the first usable test, configure these as secrets on the development Worker only:
-1. `TURNSTILE_SECRET_KEY` — secret for the `Flashcards AI - DEV` Turnstile widget.
-2. `GEMINI_API_KEY` — Gemini key intended for development testing.
+## Canonical configuration
+The deployment workflow uses `worker/wrangler.flashcards-dev.jsonc`. It specifies the isolated Worker, development entry point, allowed origin, Gemini model variable, and a rate limit of 5 requests per 60 seconds.
 
-Do not paste either value into chat, GitHub, Blogger HTML, or a public issue. Do not assume production secrets are copied to this Worker.
+A second configuration exists at `worker/flashcards-ai-dev/wrangler.jsonc`. It is not used by the deployment workflow and is not the canonical configuration. Do not use it for deployment; its settings differ from the canonical file. Keep it isolated until it can be deliberately reconciled or removed.
 
-## Rate limiting
-The dedicated config defines `FLASHCARDS_LIMITER` at 5 requests per 60 seconds per key. The handler fails closed with a safe 503 response if this binding is missing or unavailable.
+## Development secrets and bindings
+The deployed development Worker requires:
+1. `GEMINI_API_KEY` — encrypted development Worker secret.
+2. `TURNSTILE_SECRET_KEY` — encrypted development Worker secret.
+3. `FLASHCARDS_LIMITER` — configured rate-limiting binding.
 
-## Deployment from the worker directory
-Review the configuration first, then deploy only the development config:
-```sh
-npx wrangler deploy --config wrangler.flashcards-dev.jsonc
-```
-Run the command from the repository's `worker/` directory. Confirm the deployed Worker name is exactly `bloggersaas-ai-proxy-v514-dev` before adding secrets or testing. Do not use the default `wrangler.jsonc` for this task.
+Do not paste secret values into chat or commit them to GitHub.
 
-If deploying through the Cloudflare dashboard instead of Wrangler, connect only the development branch/config and confirm the Worker entry point is `worker/flashcards-ai-dev-worker.js`. Do not select the production Worker or its production deployment.
+## Implemented request limits and behavior
+- Source text: maximum 8,000 characters.
+- Requested cards: 1–20.
+- Request body: maximum 12,000 bytes.
+- Rate limit: 5 requests per 60 seconds per configured key.
+- Turnstile is verified server-side, including hostname matching.
+- Gemini calls are server-side; primary and fallback timeout handling is implemented.
+- Provider errors and malformed/incomplete generated JSON return safe error responses.
+- The service returns only validated question/answer cards.
 
-## Test checklist before Blogger integration
-- `GET /api/health` returns a small health response.
-- `GET /api/version` identifies the development service.
-- Unknown paths return 404.
-- AI route rejects an incorrect Origin.
-- AI route rejects missing/invalid Turnstile tokens.
-- AI route rejects invalid JSON, oversized source text, and card counts outside 1–12.
-- Rate limit returns 429 when exceeded.
-- Valid challenge and short, non-sensitive sample text produce exactly the requested number of validated question/answer cards.
-- Provider failures return safe messages; no source text, challenge token, or secrets appear in logs/responses.
-- Production `/api/ai`, `/api/health`, `/api/version`, `/api/info`, and the published Blogger tool remain unchanged.
+## Validation already completed
+- The development deployment workflow completed successfully for the development Worker.
+- The development test page successfully generated 4 photosynthesis cards, 4 digestive-system cards, and 8 digestive-system cards from the same source notes.
+- These three live tests produced 16 cards from 16 requested; all were reviewed as source-grounded and non-duplicative for those examples.
+- Automated mocked tests cover timeout fallback, 503 fallback, safe provider failures, JSON normalization, malformed/truncated output, and the 20-card request limit.
 
-## Current limitations
-The code has been committed to the development branch, but has not yet been run in a Cloudflare Worker, tested against live Turnstile/Gemini, or integrated into the published Blogger page. Complete the tests above before enabling the AI button for public visitors.
+These results are encouraging but do not prove that every subject, input length, or provider condition will behave perfectly.
+
+## Before any public Blogger integration
+- Review the final public-page design and privacy notice.
+- Confirm the existing local flashcard generator remains usable when AI is unavailable.
+- Test additional subjects and varied note lengths through the development page.
+- Review costs, abuse protections, and rate limits.
+- Obtain explicit approval for any production Worker or published Blogger page change.
+- Do not merge this development branch into `main` or deploy production as part of this checklist.
