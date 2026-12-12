@@ -18,7 +18,6 @@ Status: isolated development Worker deployed and tested. Public production integ
 - `worker/worker/flashcards-ai-dev-draft.js`: isolated request handler.
 - `worker/worker/flashcards-ai-dev-worker.js`: separate Worker entry point; it does not import the production Worker.
 - `worker/wrangler.flashcards-dev.jsonc`: canonical development deployment configuration.
-- `worker/flashcards-ai-dev/wrangler.jsonc`: additional configuration file not used by the deployment workflow; do not use it for deployment until reconciled.
 - `.github/workflows/deploy-flashcards-ai-dev.yml`: development-branch-only deployment workflow.
 - `.github/workflows/test-flashcards-ai-timeout.yml`: isolated mocked test workflow.
 - `worker/tests/flashcards-ai-timeout.test.js`: automated tests.
@@ -39,8 +38,16 @@ The live sample tests are limited evidence, not a guarantee of universal accurac
 2. Keep this documentation aligned with the current implementation and actual test status.
 3. Confirm the Blogger development test page is unpublished/draft when not in use.
 4. Perform additional varied subject and note-length tests.
-5. Review public-facing privacy wording, rate limits, abuse protection, and operational cost.
+5. Review the proposed privacy and safety notice in `docs/FLASHCARDS-AI-PRIVACY-NOTICE.md`, rate limits, abuse protection, and operational cost.
 6. Prepare a small, reversible production integration plan and obtain explicit approval before changing the published Blogger page or production Worker.
 
 ## Production safety
 No production deployment is authorized by this document. The development Worker and its secrets/bindings must remain separate. Do not change production routes, secrets, Worker code, or the published Flashcards Generator without explicit approval.
+
+
+## Privacy and safety notice
+- Proposed visitor-facing wording is maintained in `docs/FLASHCARDS-AI-PRIVACY-NOTICE.md`.
+- The unpublished development test-page source includes a concise version of the notice for review.
+- The notice is not a legal privacy policy and must be checked against the actual Google Gemini API and Cloudflare terms/settings before any public launch.
+- The handler uses the connecting IP address for rate limiting and passes it to Turnstile as `remoteip`.
+- The handler does not intentionally persist study notes in an application database; do not promise that third-party providers never retain or process submitted data.
