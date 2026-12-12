@@ -6,6 +6,7 @@ on:
       - feature/flashcards-ai-dev
     paths:
       - worker/tests/flashcards-ai-timeout.test.js
+      - worker/tests/flashcards-ai-dev-worker.test.js
       - worker/worker/flashcards-ai-dev-draft.js
       - .github/workflows/test-flashcards-ai-timeout.yml
 
