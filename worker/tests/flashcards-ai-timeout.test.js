@@ -80,6 +80,11 @@ test("flashcard prompt requires balanced concept coverage and source fidelity", 
   assert.match(capturedPrompt, /section-coverage plan that lists the important distinct objectives under EVERY coverage area/);
   assert.match(capturedPrompt, /allocate at least one card to every major section/);
   assert.match(capturedPrompt, /Do not let the opening or final sections dominate the deck/);
+  assert.match(capturedPrompt, /When the source contains enough distinct, useful objectives to support the requested count, return the FULL requested number of cards/);
+  assert.match(capturedPrompt, /Treat independently testable facts as separate objectives/);
+  assert.match(capturedPrompt, /Do not combine two different outcomes, functions, purposes, or results into one card solely to reduce the card count/);
+  assert.match(capturedPrompt, /If the requested count is four and the source supports four distinct objectives, return four cards/);
+  assert.match(capturedPrompt, /compare that number with the user-requested count/);
   assert.match(capturedPrompt, /Assign at most one card to each objective/i);
   assert.match(capturedPrompt, /objective ledger/i);
   assert.match(capturedPrompt, /A card is distinct only if a learner would need to recall a materially different piece of knowledge/i);
