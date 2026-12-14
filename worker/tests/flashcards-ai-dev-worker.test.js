@@ -80,6 +80,7 @@ function devEnv(overrides = {}) {
     TURNSTILE_SECRET_KEY: "test-turnstile-secret-sentinel",
     GEMINI_API_KEY: "test-gemini-key-sentinel",
     GEMINI_MODEL: "gemini-test-model",
+    GEMINI_FALLBACK_MODEL: "gemini-test-fallback",
     FLASHCARDS_LIMITER: { limit: async () => ({ success: true }) },
     ...overrides
   };
@@ -295,4 +296,93 @@ test("diagnostic logs do not contain source text, tokens, or API keys", async t 
     assert.equal(logText.includes(sentinel), false, `diagnostic log leaked ${sentinel}`);
   }
   assert.equal(calls.length, 2);
+});
+
+
+test("primary Gemini timeout succeeds through the explicitly configured fallback model", async t => {
+  const orderedCalls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const target = String(url);
+    orderedCalls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    if (target.includes("/models/gemini-test-model:generateContent")) {
+      throw Object.assign(new Error("simulated primary timeout"), { name: "TimeoutError" });
+    }
+    if (target.includes("/models/gemini-test-fallback:generateContent")) {
+      return geminiSuccess();
+    }
+    throw new Error("Unexpected network request in isolated test");
+  });
+  const response = await worker.fetch(devRequest(validBody()), devEnv());
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.success, true);
+  assert.equal(data.cards.length, 1);
+  assert.equal(orderedCalls.length, 3);
+  assert.match(orderedCalls[2], /gemini-test-fallback/);
+});
+
+test("primary and fallback Gemini timeouts return a safe unavailable response", async t => {
+  const orderedCalls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    const target = String(url);
+    orderedCalls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    throw Object.assign(new Error("simulated timeout"), { name: "TimeoutError" });
+  });
+  const response = await worker.fetch(devRequest(validBody()), devEnv());
+  const data = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(data.error, "AI_PROVIDER_UNAVAILABLE");
+  assert.equal(data.message, "AI generation is temporarily unavailable.");
+  assert.equal(orderedCalls.length, 3);
+});
+
+test("fallback HTTP failure returns a safe provider error", async t => {
+  const orderedCalls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    const target = String(url);
+    orderedCalls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    if (target.includes("/models/gemini-test-model:generateContent")) {
+      throw Object.assign(new Error("simulated primary timeout"), { name: "TimeoutError" });
+    }
+    return Response.json({ error: { code: 500, status: "INTERNAL", message: "mock fallback failure" } }, { status: 500 });
+  });
+  const response = await worker.fetch(devRequest(validBody()), devEnv());
+  const data = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(data.error, "AI_PROVIDER_ERROR");
+  assert.equal(orderedCalls.length, 3);
+});
+
+test("fallback malformed flashcards are rejected by the same output validation", async t => {
+  const orderedCalls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    const target = String(url);
+    orderedCalls.push(target);
+    if (target.includes("siteverify")) {
+      return Response.json({ success: true, hostname: "freeunlimitedmultitools.blogspot.com" });
+    }
+    if (target.includes("/models/gemini-test-model:generateContent")) {
+      throw Object.assign(new Error("simulated primary timeout"), { name: "TimeoutError" });
+    }
+    return Response.json({
+      candidates: [{
+        content: { parts: [{ text: JSON.stringify({ cards: [{ question: "Missing answer" }] }) }] },
+        finishReason: "STOP"
+      }]
+    });
+  });
+  const response = await worker.fetch(devRequest(validBody()), devEnv());
+  const data = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(data.error, "AI_INVALID_RESPONSE");
+  assert.equal(orderedCalls.length, 3);
 });
