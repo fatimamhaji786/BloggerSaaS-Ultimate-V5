@@ -221,44 +221,6 @@ export async function handleFlashcardsAIDevDraft(request, env) {
     }
   }
 
-  const ip =
-    request.headers.get("CF-Connecting-IP") || "unknown";
-
-  // Fail closed if rate limiting is not configured.
-  if (
-    !env?.FLASHCARDS_LIMITER ||
-    typeof env.FLASHCARDS_LIMITER.limit !== "function"
-  ) {
-    return error(
-      "RATE_LIMIT_NOT_CONFIGURED",
-      "AI generation is temporarily unavailable.",
-      503
-    );
-  }
-
-  let rateResult;
-
-  try {
-    rateResult = await env.FLASHCARDS_LIMITER.limit({
-      key: ip
-    });
-  } catch (err) {
-    console.error("[flashcards-ai-dev] rate_limiter_exception", err?.name || "Error");
-    return error(
-      "RATE_LIMIT_UNAVAILABLE",
-      "AI generation is temporarily unavailable.",
-      503
-    );
-  }
-
-  if (!rateResult?.success) {
-    return error(
-      "RATE_LIMITED",
-      "Please wait before generating more flashcards.",
-      429
-    );
-  }
-
   if (!env?.TURNSTILE_SECRET_KEY) {
     return error(
       "CHALLENGE_NOT_CONFIGURED",
@@ -373,6 +335,44 @@ export async function handleFlashcardsAIDevDraft(request, env) {
     );
   }
 
+
+  const ip =
+    request.headers.get("CF-Connecting-IP") || "unknown";
+
+  // Fail closed if rate limiting is not configured.
+  if (
+    !env?.FLASHCARDS_LIMITER ||
+    typeof env.FLASHCARDS_LIMITER.limit !== "function"
+  ) {
+    return error(
+      "RATE_LIMIT_NOT_CONFIGURED",
+      "AI generation is temporarily unavailable.",
+      503
+    );
+  }
+
+  let rateResult;
+
+  try {
+    rateResult = await env.FLASHCARDS_LIMITER.limit({
+      key: ip
+    });
+  } catch (err) {
+    console.error("[flashcards-ai-dev] rate_limiter_exception", err?.name || "Error");
+    return error(
+      "RATE_LIMIT_UNAVAILABLE",
+      "AI generation is temporarily unavailable.",
+      503
+    );
+  }
+
+  if (!rateResult?.success) {
+    return error(
+      "RATE_LIMITED",
+      "Please wait before generating more flashcards.",
+      429
+    );
+  }
   // Verify Turnstile on the server.
   // Never log the token or source text.
   let challenge;
@@ -475,8 +475,9 @@ export async function handleFlashcardsAIDevDraft(request, env) {
 
   let providerResponse;
   const geminiRequestStartedAt = Date.now();
+  // Fallback is opt-in: configure only a model verified for this API project.
   const fallbackModel = String(
-    env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"
+    env.GEMINI_FALLBACK_MODEL || ""
   ).trim();
   let activeModel = model;
 
@@ -639,7 +640,6 @@ export async function handleFlashcardsAIDevDraft(request, env) {
   if (!providerResponse.ok) {
     let providerCode = null;
     let providerStatus = null;
-    let providerMessage = null;
 
     try {
       const diagnosticBytes = await flashcardsDraftReadLimited(
@@ -667,12 +667,6 @@ export async function handleFlashcardsAIDevDraft(request, env) {
               ? providerError.status.slice(0, 80)
               : null;
 
-          providerMessage =
-            typeof providerError.message === "string"
-              ? providerError.message
-                  .replace(/[\u0000-\u001F\u007F]/g, " ")
-                  .slice(0, 400)
-              : null;
         }
       }
     } catch {
@@ -686,8 +680,7 @@ export async function handleFlashcardsAIDevDraft(request, env) {
       fallbackModel: activeModel === fallbackModel ? fallbackModel : null,
       elapsedMs: Date.now() - geminiRequestStartedAt,
       providerCode,
-      providerStatus,
-      providerMessage
+      providerStatus
     });
 
     const status =
